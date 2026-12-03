@@ -3118,12 +3118,12 @@
         "minAgeDays": 0,
         "maxAgeDays": 43800,
         "minValue": 3.5,
-        "maxValue": 5.2
+        "maxValue": 5.3
       }
     ],
     "qualitativeOptions": [],
     "expectedQualitativeValue": null,
-    "referenceText": "3.5 a 5.2 g/dL",
+    "referenceText": "3.5 a 5.3 g/dL",
     "isProfileParameter": false
   },
   {
@@ -8141,5 +8141,58 @@
     "qualitativeOptions": [],
     "expectedQualitativeValue": null,
     "referenceText": "Basal (Ayunas): Negativo\n60 Minutos: Negativo\n120 Minutos: Negativo"
+  },
+  {
+    "name": "Cociente Albúmina/Creatinina",
+    "code": "COC-ALB-CREA",
+    "commercialCategory": "Química Sanguínea",
+    "subclassification": "Función Renal",
+    "isProfileParameter": true,
+    "salePrice": 0,
+    "salePrice2": 0,
+    "currency": "USD",
+    "isPack": false,
+    "childTestCodes": [],
+    "childTestIds": [],
+    "dataType": "numeric",
+    "unitOfMeasure": "mg/g",
+    "referenceValues": [
+      {
+        "patientType": "general",
+        "gender": "both",
+        "minAgeDays": 0,
+        "maxAgeDays": 43800,
+        "minValue": 0.0,
+        "maxValue": 30.0,
+        "useAge": false,
+        "useGender": false
+      }
+    ],
+    "qualitativeOptions": [],
+    "expectedQualitativeValue": null,
+    "referenceText": "A1 <30 De normal a lig/elevado\nA2 30-300 Moderadamente elevado\nA3 >300 Gravemente elevado"
+  },
+  {
+    "name": "Relación Albúmina/Creatinina",
+    "code": "REL-ALB-CREA",
+    "commercialCategory": "Química Sanguínea",
+    "subclassification": "Función Renal",
+    "isProfileParameter": false,
+    "salePrice": 0,
+    "salePrice2": 0,
+    "currency": "USD",
+    "isPack": true,
+    "childTestCodes": [
+      "ALB",
+      "CREA",
+      "COC-ALB-CREA"
+    ],
+    "childTestIds": [],
+    "dataType": "numeric",
+    "unitOfMeasure": "",
+    "referenceValues": [],
+    "qualitativeOptions": [],
+    "expectedQualitativeValue": null,
+    "referenceText": "Relación Albúmina/Creatinina para evaluación de función renal"
   }
 ]
