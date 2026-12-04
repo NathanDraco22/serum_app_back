@@ -75,6 +75,10 @@ Todos los endpoints requieren los siguientes parámetros estándar de consulta:
 * **Métricas**: Control de arqueo comparando el saldo calculado por el sistema (`cashBalance`) con el efectivo físico declarado por el cajero (`declaredCash`).
 * **Diferencia**: `difference = declaredCash - cashBalance` (positivo: sobrante en caja; negativo: faltante).
 
+### 6. `GET /api/v1/reports/doctors-without-orders`
+* **Propósito**: Contraparte de `top-doctors`; lista los médicos vigentes (`isDeleted != True`) que no registraron órdenes válidas (`isDeleted != True`, `status != "cancelled"`) en el rango de fechas.
+* **Filtro de Sucursal**: Si se envía `branch_id`, filtra por la sucursal de origen del médico (`originBranch`).
+
 ---
 
 ## 🪙 3. Convención Monetaria y Timestamps

@@ -187,3 +187,37 @@ class ShiftsAuditReportResponse(BaseModel):
     endDate: int
     summary: ShiftsAuditSummary
     byBranch: list[ShiftsAuditBranchReport]
+
+
+# -------------------------------------------------------------
+# 6. Reporte de Médicos sin Órdenes (Doctors Without Orders)
+# -------------------------------------------------------------
+
+
+class InactiveDoctorItem(BaseModel):
+    doctorId: str
+    doctorName: str
+    specialty: str = ""
+    phone: str | None = None
+    email: str | None = None
+    cardId: str | None = None
+    originBranch: str = ""
+    originBranchName: str = ""
+
+
+class DoctorsWithoutOrdersBranchReport(BaseModel):
+    branchId: str
+    branchName: str = ""
+    doctors: list[InactiveDoctorItem]
+
+
+class DoctorsWithoutOrdersSummary(BaseModel):
+    totalInactiveDoctors: int = 0
+    doctors: list[InactiveDoctorItem]
+
+
+class DoctorsWithoutOrdersReportResponse(BaseModel):
+    startDate: int
+    endDate: int
+    summary: DoctorsWithoutOrdersSummary
+    byBranch: list[DoctorsWithoutOrdersBranchReport]

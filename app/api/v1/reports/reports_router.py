@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from app_middleware.depends import auth_middleware
 from api.v1.reports.reports_controller import reports_controller
 from api.v1.reports.reports_schemas import (
+    DoctorsWithoutOrdersReportResponse,
     FinancialReportResponse,
     LabTestsVolumeReportResponse,
     PendingBalancesReportResponse,
@@ -53,6 +54,23 @@ async def get_top_doctors_report(
         end_date=end_date,
         branch_id=branch_id,
         limit=limit,
+    )
+
+
+@reports_router.get("/doctors-without-orders")
+async def get_doctors_without_orders_report(
+    start_date: int = Query(..., description="Timestamp de inicio en milisegundos"),
+    end_date: int = Query(..., description="Timestamp de fin en milisegundos"),
+    branch_id: str | None = Query(
+        None,
+        description="ID opcional de sucursal de origen del médico (originBranch)",
+    ),
+) -> DoctorsWithoutOrdersReportResponse:
+    """Reporte de médicos vigentes sin órdenes válidas en el período."""
+    return await reports_controller.get_doctors_without_orders_report(
+        start_date=start_date,
+        end_date=end_date,
+        branch_id=branch_id,
     )
 
 

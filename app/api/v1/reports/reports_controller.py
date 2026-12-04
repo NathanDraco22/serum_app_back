@@ -1,4 +1,5 @@
 from api.v1.reports.reports_schemas import (
+    DoctorsWithoutOrdersReportResponse,
     FinancialReportResponse,
     LabTestsVolumeReportResponse,
     PendingBalancesReportResponse,
@@ -33,6 +34,18 @@ class ReportsController:
             end_date=end_date,
             branch_id=branch_id,
             limit=limit,
+        )
+
+    async def get_doctors_without_orders_report(
+        self,
+        start_date: int,
+        end_date: int,
+        branch_id: str | None = None,
+    ) -> DoctorsWithoutOrdersReportResponse:
+        return await ReportsManager.get_doctors_without_orders_report(
+            start_date=start_date,
+            end_date=end_date,
+            branch_id=branch_id,
         )
 
     async def get_lab_tests_volume_report(

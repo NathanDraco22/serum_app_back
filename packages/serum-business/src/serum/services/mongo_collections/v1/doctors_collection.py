@@ -146,6 +146,12 @@ class DoctorsCollection(BaseMongoCollection):
                     ("cardId", 1),
                 ],
             ),
+            IndexModel(
+                [
+                    ("isDeleted", 1),
+                    ("originBranch", 1),
+                ],
+            ),
         ]
         try:
             await collection.create_indexes(indexes)

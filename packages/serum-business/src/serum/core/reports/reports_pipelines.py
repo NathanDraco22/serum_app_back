@@ -300,3 +300,50 @@ class ReportsPipelines:
         result = await cursor.to_list(length=None)
         await cursor.close()
         return result
+
+    @staticmethod
+    async def get_active_doctor_ids_in_period(
+        collection: AsyncCollection[dict[str, Any]],
+        start_date: int,
+        end_date: int,
+    ) -> set[str]:
+        match_stage: dict[str, Any] = {
+            "isDeleted": {"$ne": True},
+            "status": {"$ne": "cancelled"},
+            "createdAt": {"$gte": start_date, "$lte": end_date},
+            "doctorId": {"$nin": [None, ""]},
+        }
+        pipeline = [
+            {"$match": match_stage},
+            {"$group": {"_id": "$doctorId"}},
+        ]
+        cursor = await collection.aggregate(pipeline)
+        rows = await cursor.to_list(length=None)
+        await cursor.close()
+        return {str(row["_id"]) for row in rows if row.get("_id")}
+
+    @staticmethod
+    async def fetch_active_doctors(
+        collection: AsyncCollection[dict[str, Any]],
+        branch_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        query: dict[str, Any] = {"isDeleted": {"$ne": True}}
+        if branch_id:
+            query["originBranch"] = branch_id
+
+        cursor = collection.find(
+            query,
+            {
+                "_id": 0,
+                "id": 1,
+                "name": 1,
+                "specialty": 1,
+                "phone": 1,
+                "email": 1,
+                "cardId": 1,
+                "originBranch": 1,
+            },
+        )
+        result = await cursor.to_list(length=None)
+        await cursor.close()
+        return result

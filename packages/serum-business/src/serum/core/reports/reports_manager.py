@@ -1,4 +1,5 @@
 from serum.core.reports.reports_schemas import (
+    DoctorsWithoutOrdersReportResponse,
     FinancialReportResponse,
     LabTestsVolumeReportResponse,
     PendingBalancesReportResponse,
@@ -6,6 +7,7 @@ from serum.core.reports.reports_schemas import (
     TopDoctorsReportResponse,
 )
 from serum.core.reports.generators import (
+    generate_doctors_without_orders_report,
     generate_financial_report,
     generate_lab_tests_volume_report,
     generate_pending_balances_report,
@@ -44,6 +46,18 @@ class ReportsManager:
             end_date=end_date,
             branch_id=branch_id,
             limit=limit,
+        )
+
+    @staticmethod
+    async def get_doctors_without_orders_report(
+        start_date: int,
+        end_date: int,
+        branch_id: str | None = None,
+    ) -> DoctorsWithoutOrdersReportResponse:
+        return await generate_doctors_without_orders_report(
+            start_date=start_date,
+            end_date=end_date,
+            branch_id=branch_id,
         )
 
     @staticmethod
