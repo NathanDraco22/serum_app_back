@@ -13,7 +13,7 @@ async def generate_top_doctors_report(
     start_date: int,
     end_date: int,
     branch_id: str | None = None,
-    limit: int = 10,
+    limit: int = 100,
 ) -> TopDoctorsReportResponse:
     orders_col = OrdersCollection.get_instance()._collection
     branches_map = await get_branches_map()

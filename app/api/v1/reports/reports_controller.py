@@ -26,7 +26,7 @@ class ReportsController:
         start_date: int,
         end_date: int,
         branch_id: str | None = None,
-        limit: int = 10,
+        limit: int = 100,
     ) -> TopDoctorsReportResponse:
         return await ReportsManager.get_top_doctors_report(
             start_date=start_date,

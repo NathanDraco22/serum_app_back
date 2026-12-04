@@ -55,7 +55,7 @@ Todos los endpoints requieren los siguientes parámetros estándar de consulta:
   - `ordersCount` y `transactionsCount`.
 
 ### 2. `GET /api/v1/reports/top-doctors`
-* **Parámetros Adicionales**: `limit: int = 10` (1 a 100).
+* **Parámetros Adicionales**: `limit: int = 100` (0 para sin límite, máximo 1000).
 * **Propósito**: Ranking de médicos prescriptores que derivan pacientes al laboratorio.
 * **Regla de Negocio**: Si una orden médica no tiene médico asignado (`doctorId = null` o vacío), el pipeline clasifica automáticamente la orden bajo `"Sin Médico"`, permitiendo medir qué porcentaje de la demanda es espontánea vs referenciada.
 

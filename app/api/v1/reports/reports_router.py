@@ -41,7 +41,7 @@ async def get_top_doctors_report(
     end_date: int = Query(..., description="Timestamp de fin en milisegundos"),
     branch_id: str | None = Query(None, description="ID opcional de sucursal"),
     limit: int = Query(
-        10, ge=0, le=1000, description="Cantidad máxima de médicos a listar (0 para sin límite)"
+        100, ge=0, le=1000, description="Cantidad máxima de médicos a listar (0 para sin límite)"
     ),
 ) -> TopDoctorsReportResponse:
     """Reporte de médicos referentes: Cantidad de órdenes y facturación generada.
