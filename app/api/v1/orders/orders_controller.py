@@ -2,11 +2,14 @@ from fastapi import HTTPException, Request, status
 from serum.serum_config import serumCtx
 
 from serum.core.exceptions import (
+    BusinessRuleException,
     OrderCannotBeDeleted,
     OrderIsBlocked,
+    OrderNotFound,
 )
 from serum.core.order_payment.order_payment import OrderPayIntent
 from serum.core.order_payment.order_payment_manager import OrderPaymentManager
+from serum.core.policies import OrderPolicy
 from serum.core.security import SysPasswordHasher, TokenManager
 from serum.repos.v1.common.filter_params import (
     OrderFilterParams,
@@ -101,19 +104,16 @@ class OrdersController:
         now: int,
         results: list | None = None,
     ) -> dict:
-        if order.isBlocked:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "La orden está bloqueada por modificación de precio. "
-                    "Requiere autorización antes de finalizarse."
-                ),
-            )
-        effective_results = results if results is not None else order.results
-        if not self._results_are_complete(effective_results):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Todos los resultados deben estar capturados para finalizar la orden",
+        decision = OrderPolicy(order).validate_finalization(
+            require_in_review=False,
+            results_override=results,
+        )
+        if not decision.allowed:
+            if decision.code == "ORDER_IS_BLOCKED":
+                raise OrderIsBlocked(decision.reason)
+            raise BusinessRuleException(
+                decision.code or "ORDER_FINALIZATION_DENIED",
+                decision.reason,
             )
 
         return {
@@ -184,10 +184,7 @@ class OrdersController:
     async def get_order_by_id(self, order_id: str) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(order)
 
     async def pay_order(self, order_id: str, body: OrderPayRequest) -> OrderInDb:
@@ -212,19 +209,17 @@ class OrdersController:
     ) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
 
-        if order.status == "cancelled":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No se puede modificar una orden cancelada",
+        policy = OrderPolicy(order)
+        if policy.is_cancelled or policy.is_deleted:
+            raise BusinessRuleException(
+                "ORDER_CANCELLED",
+                "No se puede modificar una orden cancelada",
             )
 
         # No permitir capturar ni alterar resultados si la orden se encuentra bloqueada
-        if order.isBlocked and body.results is not None:
+        if policy.is_blocked and body.results is not None:
             raise OrderIsBlocked()
 
         financial_change = (
@@ -233,19 +228,13 @@ class OrdersController:
             or body.discounts is not None
         )
 
-        if financial_change and order.paidAmount > 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No se pueden modificar los valores financieros de una orden con pagos registrados",
-            )
-        if financial_change and order.status in ("completed", "in_review"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "No se pueden modificar los exámenes de una orden "
-                    "completada o en revisión"
-                ),
-            )
+        if financial_change:
+            financial_decision = policy.validate_financial_edit()
+            if not financial_decision.allowed:
+                raise BusinessRuleException(
+                    financial_decision.code or "ORDER_FINANCIAL_CHANGE_NOT_ALLOWED",
+                    financial_decision.reason,
+                )
 
         # El cliente puede seguir enviando campos financieros por compatibilidad,
         # pero el servidor los descarta y los recalcula.
@@ -325,14 +314,14 @@ class OrdersController:
         all_results_complete = self._results_are_complete(effective_results)
 
         if incoming_status == "cancelled":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use el endpoint de cancelación de órdenes",
+            raise BusinessRuleException(
+                "ORDER_USE_CANCEL_ENDPOINT",
+                "Use el endpoint de cancelación de órdenes",
             )
         if incoming_status == "in_review":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Use el endpoint de reapertura de órdenes",
+            raise BusinessRuleException(
+                "ORDER_USE_REOPEN_ENDPOINT",
+                "Use el endpoint de reapertura de órdenes",
             )
 
         target_status = order.status
@@ -354,9 +343,9 @@ class OrdersController:
             if order.status == "completed":
                 self._require_clinical_access(access_level)
                 if not order.results:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="La orden no tiene resultados clínicos para reabrir",
+                    raise BusinessRuleException(
+                        "ORDER_NO_RESULTS_TO_REOPEN",
+                        "La orden no tiene resultados clínicos para reabrir",
                     )
                 sanitized.update(
                     self._reopen_payload(
@@ -370,18 +359,18 @@ class OrdersController:
             elif order.status == "pending":
                 target_status = "pending"
             else:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        "Use la actualización de resultados para cambiar una "
-                        "orden en revisión"
-                    ),
+                raise BusinessRuleException(
+                    "ORDER_INVALID_STATUS_TRANSITION",
+                    "Use la actualización de resultados para cambiar una orden en revisión",
                 )
         elif body.results is not None:
-            if order.status == "completed":
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Reabra la orden antes de modificar sus resultados",
+            results_decision = policy.validate_results_edit()
+            if not results_decision.allowed:
+                if results_decision.code == "ORDER_IS_BLOCKED":
+                    raise OrderIsBlocked(results_decision.reason)
+                raise BusinessRuleException(
+                    results_decision.code or "ORDER_RESULTS_EDIT_DENIED",
+                    results_decision.reason,
                 )
             if all_results_complete:
                 target_status = "in_review"
@@ -405,27 +394,30 @@ class OrdersController:
             order_id, update_model
         )
         if updated_order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(updated_order)
 
     async def finalize_order(self, order_id: str, req: Request) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
 
         actor, access_level = self._resolve_actor(req)
-        self._require_clinical_access(access_level)
-
-        if order.status != "in_review":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La orden no está en revisión",
+        decision = OrderPolicy(order).validate_finalization(
+            require_in_review=True,
+            access_level=access_level,
+        )
+        if not decision.allowed:
+            if decision.code == "INSUFFICIENT_CLINICAL_ACCESS":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=decision.reason,
+                )
+            if decision.code == "ORDER_IS_BLOCKED":
+                raise OrderIsBlocked(decision.reason)
+            raise BusinessRuleException(
+                decision.code or "ORDER_FINALIZATION_DENIED",
+                decision.reason,
             )
 
         now = TimeTools.get_now_in_milliseconds()
@@ -436,10 +428,7 @@ class OrdersController:
             order_id, update_model
         )
         if updated is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(updated)
 
     async def reopen_order(
@@ -450,24 +439,21 @@ class OrdersController:
     ) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
 
         actor, access_level = self._resolve_actor(req)
-        self._require_clinical_access(access_level)
-
-        if order.status != "completed":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Solo se pueden reabrir órdenes finalizadas",
-            )
-
-        if not order.results:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La orden no tiene resultados clínicos para reabrir",
+        decision = OrderPolicy(order).validate_reopen(access_level=access_level)
+        if not decision.allowed:
+            if decision.code == "INSUFFICIENT_CLINICAL_ACCESS":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=decision.reason,
+                )
+            if decision.code == "ORDER_IS_BLOCKED":
+                raise OrderIsBlocked(decision.reason)
+            raise BusinessRuleException(
+                decision.code or "ORDER_REOPEN_DENIED",
+                decision.reason,
             )
 
         reason = body.reason.strip()
@@ -485,10 +471,7 @@ class OrdersController:
             order_id, update_model
         )
         if updated is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(updated)
 
     async def approve_order(
@@ -496,10 +479,7 @@ class OrdersController:
     ) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
 
         approver: UserInfo | None = None
 
@@ -577,10 +557,7 @@ class OrdersController:
 
         updated = await self.orders_repo.update_order_by_id(order_id, update_data)
         if updated is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(updated)
 
     async def delete_order_by_id(
@@ -591,13 +568,11 @@ class OrdersController:
     ) -> OrderInDb:
         order = await self.orders_repo.get_order_by_id(order_id)
         if order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
 
-        if order.status == "cancelled" or order.isDeleted:
-            raise OrderCannotBeDeleted()
+        decision = OrderPolicy(order).validate_cancellation()
+        if not decision.allowed:
+            raise OrderCannotBeDeleted(decision.reason)
 
         actor, _ = self._resolve_actor(req)
         receipts = await self.receipts_repo.get_all_receipts(
@@ -636,10 +611,7 @@ class OrdersController:
             extra_data=cancellation_data,
         )
         if cancelled_order is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Order not found",
-            )
+            raise OrderNotFound("No se encontró la orden.")
         return with_legacy_status(cancelled_order)
 
 

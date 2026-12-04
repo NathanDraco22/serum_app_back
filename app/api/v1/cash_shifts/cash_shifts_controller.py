@@ -1,4 +1,4 @@
-from fastapi import HTTPException, status
+from serum.core.exceptions import BusinessRuleException, CashShiftNotFound
 from serum.serum_config import serumCtx
 
 from serum.repos.v1.cash_shifts import (
@@ -21,9 +21,12 @@ class CashShiftsController:
             body.userId, branch_id=None
         )
         if global_active is not None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"El usuario ya cuenta con un turno abierto activo (#{global_active.id}) en la sucursal '{global_active.branchName or global_active.branchId}'.",
+            raise BusinessRuleException(
+                "CASH_SHIFT_ALREADY_OPEN_OTHER_BRANCH",
+                (
+                    f"El usuario ya cuenta con un turno abierto activo (#{global_active.id}) "
+                    f"en la sucursal '{global_active.branchName or global_active.branchId}'."
+                ),
             )
         return await self.cash_shifts_repo.open_shift(body)
 
@@ -67,10 +70,7 @@ class CashShiftsController:
     async def get_cash_shift_by_id(self, cash_shift_id: str) -> CashShiftInDb:
         cash_shift = await self.cash_shifts_repo.get_cash_shift_by_id(cash_shift_id)
         if cash_shift is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Cash shift not found",
-            )
+            raise CashShiftNotFound("No se encontró el turno de caja.")
         return cash_shift
 
     async def update_cash_shift_by_id(
@@ -80,10 +80,7 @@ class CashShiftsController:
             cash_shift_id, body
         )
         if updated_cash_shift is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Cash shift not found",
-            )
+            raise CashShiftNotFound("No se encontró el turno de caja.")
         return updated_cash_shift
 
     async def delete_cash_shift_by_id(self, cash_shift_id: str) -> CashShiftInDb:
@@ -91,10 +88,7 @@ class CashShiftsController:
             cash_shift_id
         )
         if deleted_cash_shift is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Cash shift not found",
-            )
+            raise CashShiftNotFound("No se encontró el turno de caja.")
         return deleted_cash_shift
 
 

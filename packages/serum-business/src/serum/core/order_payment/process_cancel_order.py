@@ -1,6 +1,7 @@
 from collections import defaultdict
 
 from serum.core.exceptions import (
+    BusinessRuleException,
     CashRegisterNotFound,
     CashRegisterNotOpen,
     CashShiftNotFound,
@@ -12,6 +13,7 @@ from serum.core.exceptions import (
     OrderHasPayments,
     OrderNotFound,
 )
+from serum.core.policies import CashShiftBalancePolicy, OrderPolicy
 from serum.repos.v1.cash_transactions import CashTransactionInDb
 from serum.repos.v1.common.models.user_info import UserInfo
 from serum.repos.v1.orders import OrderInDb, OrderStatusChange
@@ -52,8 +54,9 @@ async def process_cancel_order(
                     raise OrderNotFound()
 
                 order = OrderInDb.model_validate(order_data)
-                if order.status == "cancelled" or order.isDeleted:
-                    raise OrderCannotBeDeleted()
+                cancel_decision = OrderPolicy(order).validate_cancellation()
+                if not cancel_decision.allowed:
+                    raise OrderCannotBeDeleted(cancel_decision.reason)
 
                 # 2. Obtener recibos activos asociados a la orden
                 receipt_docs = await receipts_col.fetch_all_receipts(
@@ -94,18 +97,19 @@ async def process_cancel_order(
                     )
                     if shift_data is None:
                         raise CashShiftNotFound()
-                    if shift_data.get("status") != "OPEN":
+                    policy = CashShiftBalancePolicy(shift_data)
+                    if not policy.is_open:
                         raise CashShiftNotOpen()
 
                     for method, total_needed in methods_map.items():
-                        if method == "cash":
-                            available = shift_data.get(
-                                "initialBalance", 0
-                            ) + shift_data.get("cashBalance", 0)
-                        else:
-                            available = shift_data.get(f"{method}Balance", 0)
-                        if total_needed > available:
-                            raise InsufficientMethodBalance()
+                        decision = policy.validate_reversal(method, total_needed)
+                        if not decision.allowed:
+                            if decision.code == "INSUFFICIENT_METHOD_BALANCE":
+                                raise InsufficientMethodBalance(decision.reason)
+                            raise BusinessRuleException(
+                                decision.code or "CASH_SHIFT_REVERSAL_DENIED",
+                                decision.reason,
+                            )
 
                 for register_id, methods_map in register_totals.items():
                     reg_data = await registers_col.fetch_cash_register_by_id(

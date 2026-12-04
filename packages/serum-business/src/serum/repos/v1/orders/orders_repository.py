@@ -1,5 +1,10 @@
 from serum.core.counter_manager import CounterManager
-from serum.core.exceptions import InvalidPatientDemographics, OrderHasClinicalResults
+from serum.core.exceptions import (
+    BusinessRuleException,
+    InvalidPatientDemographics,
+    OrderHasClinicalResults,
+)
+from serum.core.policies import OrderPolicy
 from serum.repos.v1.common.models.user_info import UserInfo
 from serum.services.mongo_collections.v1 import DoctorsCollection, PatientsCollection
 from serum.tools.time_tools import TimeTools
@@ -197,8 +202,14 @@ class OrdersRepository:
                         updated_data["patientInfo"] = patient_info.model_dump()
         else:
             # Cambio real de paciente: no se permite si ya hay resultados.
-            if _has_captured_results(existing):
-                raise OrderHasClinicalResults()
+            patient_decision = OrderPolicy(existing).validate_patient_change()
+            if not patient_decision.allowed:
+                if patient_decision.code == "ORDER_HAS_CLINICAL_RESULTS":
+                    raise OrderHasClinicalResults(patient_decision.reason)
+                raise BusinessRuleException(
+                    patient_decision.code or "ORDER_PATIENT_CHANGE_DENIED",
+                    patient_decision.reason,
+                )
 
             patient_doc = await PatientsCollection.get_instance().fetch_patient_by_id(
                 incoming_patient_id

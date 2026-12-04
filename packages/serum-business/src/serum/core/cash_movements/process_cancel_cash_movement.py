@@ -1,9 +1,11 @@
 from serum.core.exceptions import (
+    BusinessRuleException,
     CashMovementNotFound,
     CashShiftNotFound,
     CashShiftNotOpen,
     InsufficientMethodBalance,
 )
+from serum.core.policies import CashShiftBalancePolicy
 from serum.repos.v1.cash_movements.models.cash_movement_model import CashMovementInDb
 from serum.repos.v1.cash_transactions import CashTransactionInDb
 from serum.services.mongo_service import MongoService
@@ -43,24 +45,23 @@ async def process_cancel_cash_movement(
                 if shift_data is None:
                     raise CashShiftNotFound()
 
-                if shift_data.get("status") != "OPEN":
+                policy = CashShiftBalancePolicy(shift_data)
+                if not policy.is_open:
                     raise CashShiftNotOpen()
 
                 # 3. Pre-validación de fondos al revertir un ingreso
                 # Si el movimiento original sumó dinero (income), anularlo equivale a retirarlo
                 if movement.movementType == "income":
-                    if movement.paymentMethod == "cash":
-                        available_cash = shift_data.get(
-                            "initialBalance", 0
-                        ) + shift_data.get("cashBalance", 0)
-                        if movement.amount > available_cash:
-                            raise InsufficientMethodBalance()
-                    else:
-                        method_balance = shift_data.get(
-                            f"{movement.paymentMethod}Balance", 0
+                    decision = policy.validate_reversal(
+                        movement.paymentMethod, movement.amount
+                    )
+                    if not decision.allowed:
+                        if decision.code == "INSUFFICIENT_METHOD_BALANCE":
+                            raise InsufficientMethodBalance(decision.reason)
+                        raise BusinessRuleException(
+                            decision.code or "CASH_SHIFT_REVERSAL_DENIED",
+                            decision.reason,
                         )
-                        if movement.amount > method_balance:
-                            raise InsufficientMethodBalance()
 
                 # Delta inverso: anular ingreso resta (-); anular egreso suma (+)
                 delta_amount = (

@@ -13,13 +13,6 @@ from serum.core.cash_register.process_closing import CloseCashIntent
 from serum.core.cash_register.process_income import IncomeIntent
 from serum.core.cash_register.process_withdrawal import WithdrawalIntent
 from serum.core.cash_register.process_payment import PaymentIntent
-from serum.core.exceptions import (
-    CashRegisterAlreadyOpen,
-    CashRegisterNotOpen,
-    CashRegisterAlreadyClosed,
-    ConceptRequired,
-    InsufficientMethodBalance,
-)
 
 from responses.v1 import ListResponse
 from .cash_registers_schemas import (
@@ -79,15 +72,9 @@ class CashRegistersController:
             openedBy=body.openedBy,
         )
 
-        try:
-            return await self.cash_register_manager.open_register(
-                register_id=cash_register_id, open_intent=open_intent
-            )
-        except CashRegisterAlreadyOpen:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cash register is already open",
-            )
+        return await self.cash_register_manager.open_register(
+            register_id=cash_register_id, open_intent=open_intent
+        )
 
     async def close_cash_register(
         self, cash_register_id: str, body: CloseCashRegisterRequest
@@ -103,15 +90,9 @@ class CashRegistersController:
 
         close_intent = CloseCashIntent(performedBy=body.performedBy)
 
-        try:
-            return await self.cash_register_manager.close_register(
-                register_id=cash_register_id, close_intent=close_intent
-            )
-        except CashRegisterAlreadyClosed:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cash register is already closed",
-            )
+        return await self.cash_register_manager.close_register(
+            register_id=cash_register_id, close_intent=close_intent
+        )
 
     async def register_income(
         self, cash_register_id: str, body: IncomeRegisterRequest
@@ -132,20 +113,9 @@ class CashRegistersController:
             performedBy=body.performedBy,
         )
 
-        try:
-            return await self.cash_register_manager.register_income(
-                register_id=cash_register_id, income_intent=income_intent
-            )
-        except CashRegisterNotOpen:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cash register is not open",
-            )
-        except ConceptRequired:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Concept is required for income",
-            )
+        return await self.cash_register_manager.register_income(
+            register_id=cash_register_id, income_intent=income_intent
+        )
 
     async def register_withdrawal(
         self, cash_register_id: str, body: WithdrawalRegisterRequest
@@ -166,25 +136,9 @@ class CashRegistersController:
             performedBy=body.performedBy,
         )
 
-        try:
-            return await self.cash_register_manager.register_withdrawal(
-                register_id=cash_register_id, withdrawal_intent=withdrawal_intent
-            )
-        except CashRegisterNotOpen:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cash register is not open",
-            )
-        except ConceptRequired:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Concept is required for withdrawal",
-            )
-        except InsufficientMethodBalance:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Insufficient balance in the selected payment method",
-            )
+        return await self.cash_register_manager.register_withdrawal(
+            register_id=cash_register_id, withdrawal_intent=withdrawal_intent
+        )
 
     async def register_payment(
         self, cash_register_id: str, body: PaymentRegisterRequest
@@ -205,15 +159,9 @@ class CashRegistersController:
             performedBy=body.performedBy,
         )
 
-        try:
-            return await self.cash_register_manager.register_payment(
-                register_id=cash_register_id, payment_intent=payment_intent
-            )
-        except CashRegisterNotOpen:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cash register is not open",
-            )
+        return await self.cash_register_manager.register_payment(
+            register_id=cash_register_id, payment_intent=payment_intent
+        )
 
     async def update_cash_register_by_id(
         self, cash_register_id: str, body: UpdateCashRegister
