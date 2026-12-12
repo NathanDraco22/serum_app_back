@@ -26,6 +26,7 @@ class CashMovementsCollection(BaseMongoCollection):
             query_filters = filters.copy()
             offset = query_filters.pop("offset", 0)
             limit = query_filters.pop("limit", 0)
+            query_filters.pop("allBranches", None)
 
             start_date = query_filters.pop("startDate", None)
             end_date = query_filters.pop("endDate", None)

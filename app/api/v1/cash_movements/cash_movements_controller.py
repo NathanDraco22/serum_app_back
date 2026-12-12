@@ -33,7 +33,11 @@ class CashMovementsController:
     ) -> ListResponse[CashMovementInDb]:
         if query_params is None:
             query_params = CashMovementFilterParams()
-        if query_params.branchId is None and serumCtx.get().branchId:
+        if (
+            not query_params.allBranches
+            and query_params.branchId is None
+            and serumCtx.get().branchId
+        ):
             query_params.branchId = serumCtx.get().branchId
 
         cash_movements = await self.cash_movements_repo.get_all_cash_movements(
